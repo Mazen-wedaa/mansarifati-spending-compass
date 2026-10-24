@@ -37,12 +37,12 @@ export function parseTransferText(input: string): ExtractionResult {
     text.match(/(?:مبلغ|المبلغ|amount)\s*[:\-]?\s*(?:SDG|ج\.?\s?س\.?)?\s*([\d,]+(?:\.\d+)?)/i) ??
     text.match(/([\d,]+(?:\.\d+)?)\s*(?:SDG|ج\.?\s?س|جنيه)/i) ??
     text.match(/(?:SDG|ج\.?\s?س\.?)\s*([\d,]+(?:\.\d+)?)/i);
-  const amount = amountMatch ? parseNumber(amountMatch[1]) : undefined;
+  const amount = amountMatch ? parseNumber(amountMatch[1]!) : undefined;
 
   const recipientMatch = text.match(
     /(?:إلى|الى|للمستفيد|المستفيد|اسم المستفيد|to)\s*(?:حساب)?\s*[:\-]?\s*([^\n\d:،,.]{2,40})/i,
   );
-  const recipient = recipientMatch?.[1].trim().replace(/\s+/g, " ") || undefined;
+  const recipient = recipientMatch?.[1]?.trim().replace(/\s+/g, " ") || undefined;
 
   let date: string | undefined;
   const iso = text.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
