@@ -69,7 +69,7 @@ function ReportsPage() {
 
       <section className="surface p-5">
         <p className="text-sm leading-relaxed">
-          {txs.length === 0
+          {txs.length === 0 || !top
             ? t("لا توجد مصروفات في هذه الفترة.", "No spending in this period.")
             : t(
                 `صرفت ${money(total)} على ${txs.length} عملية، بمتوسط ${money(avg)} في اليوم. أكبر بند كان «${categoryName(categoryById(top.categoryId))}» بنسبة ${Math.round(top.share * 100)}%.`,

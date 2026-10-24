@@ -24,7 +24,7 @@ export const Route = createFileRoute("/categories")({
 
 function CategoriesPage() {
   const { categories, transactions, categoryName, t, money, deleteCategory } = useApp();
-  const [dialog, setDialog] = useState<{ open: boolean; editing?: Category; key: number }>({ open: false, key: 0 });
+  const [dialog, setDialog] = useState<{ open: boolean; editing?: Category | undefined; key: number }>({ open: false, key: 0 });
   const cur = monthRange(new Date());
   const open = (editing?: Category) => setDialog((d) => ({ open: true, editing, key: d.key + 1 }));
 

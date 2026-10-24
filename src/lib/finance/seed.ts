@@ -73,10 +73,10 @@ export function generateDemoTransactions(today: Date = new Date(), days = 120): 
   for (let d = 0; d < days; d++) {
     const count = rand() < 0.35 ? 0 : rand() < 0.7 ? 1 : 2;
     for (let i = 0; i < count; i++) {
-      const tpl = pool[Math.floor(rand() * pool.length)];
+      const tpl = pool[Math.floor(rand() * pool.length)]!;
       const raw = tpl.min + rand() * (tpl.max - tpl.min);
       const amount = Math.round(raw / 500) * 500;
-      const method = tpl.methods[Math.floor(rand() * tpl.methods.length)];
+      const method = tpl.methods[Math.floor(rand() * tpl.methods.length)]!;
       const date = format(subDays(today, d), "yyyy-MM-dd");
       out.push({
         id: `demo-${d}-${i}`,
