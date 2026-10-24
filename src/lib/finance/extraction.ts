@@ -8,10 +8,10 @@
 import { format } from "date-fns";
 
 export interface ExtractionResult {
-  amount?: number;
-  recipient?: string;
-  date?: string; // YYYY-MM-DD
-  reference?: string;
+  amount?: number | undefined;
+  recipient?: string | undefined;
+  date?: string | undefined; // YYYY-MM-DD
+  reference?: string | undefined;
   method: "text_heuristic" | "image_mock";
   /** Fields that could not be detected and need manual input. */
   missing: Array<"amount" | "recipient" | "date" | "reference">;
@@ -37,21 +37,21 @@ export function parseTransferText(input: string): ExtractionResult {
     text.match(/(?:مبلغ|المبلغ|amount)\s*[:\-]?\s*(?:SDG|ج\.?\s?س\.?)?\s*([\d,]+(?:\.\d+)?)/i) ??
     text.match(/([\d,]+(?:\.\d+)?)\s*(?:SDG|ج\.?\s?س|جنيه)/i) ??
     text.match(/(?:SDG|ج\.?\s?س\.?)\s*([\d,]+(?:\.\d+)?)/i);
-  const amount = amountMatch ? parseNumber(amountMatch[1]) : undefined;
+  const amount = amountMatch ? parseNumber(amountMatch[1]!) : undefined;
 
   const recipientMatch = text.match(
     /(?:إلى|الى|للمستفيد|المستفيد|اسم المستفيد|to)\s*(?:حساب)?\s*[:\-]?\s*([^\n\d:،,.]{2,40})/i,
   );
-  const recipient = recipientMatch?.[1].trim().replace(/\s+/g, " ") || undefined;
+  const recipient = recipientMatch?.[1]?.trim().replace(/\s+/g, " ") || undefined;
 
   let date: string | undefined;
   const iso = text.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
   const dmy = text.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
   if (iso) {
-    date = `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+    date = `${iso[1]}-${iso[2]!.padStart(2, "0")}-${iso[3]!.padStart(2, "0")}`;
   } else if (dmy) {
-    const y = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
-    date = `${y}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+    const y = dmy[3]!.length === 2 ? `20${dmy[3]!}` : dmy[3]!;
+    date = `${y}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}`;
   }
   if (date && Number.isNaN(Date.parse(date))) date = undefined;
 

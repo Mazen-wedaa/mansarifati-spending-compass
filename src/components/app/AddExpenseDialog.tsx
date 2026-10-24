@@ -23,7 +23,7 @@ function fromExtraction(r: ExtractionResult): TxFormValues {
 export function AddExpenseDialog() {
   const { addDialog, closeAdd, t, transactions, addTransaction, updateTransaction } = useApp();
   const [tab, setTab] = useState<"manual" | "receipt">("manual");
-  const [review, setReview] = useState<{ r: ExtractionResult; preview?: string } | null>(null);
+  const [review, setReview] = useState<{ r: ExtractionResult; preview?: string | undefined } | null>(null);
   const editing = addDialog.editId ? transactions.find((x) => x.id === addDialog.editId) : undefined;
 
   useEffect(() => {

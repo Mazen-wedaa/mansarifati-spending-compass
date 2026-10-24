@@ -83,7 +83,7 @@ interface AppContextValue {
   resetDemo: () => void;
   clearAll: () => void;
   // UI-level dialogs
-  addDialog: { open: boolean; mode: AddMode; editId?: string };
+  addDialog: { open: boolean; mode: AddMode; editId?: string | undefined };
   openAdd: (mode?: AddMode, editId?: string) => void;
   closeAdd: () => void;
   detailId: string | null;
@@ -143,7 +143,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       lang,
       t,
       money,
-      categoryById: (id) => state.categories.find((c) => c.id === id) ?? fallback,
+      categoryById: (id) => state.categories.find((c) => c.id === id) ?? fallback!,
       categoryName: (c) => (lang === "ar" ? c.nameAr : c.nameEn || c.nameAr),
       addTransaction: (input) =>
         dispatch({ type: "addTx", tx: { ...input, id: uid(), isDemo: false, createdAt: new Date().toISOString() } }),

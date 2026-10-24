@@ -43,8 +43,8 @@ export interface Transaction {
   categoryId: string;
   paymentMethod: PaymentMethod;
   source: TxSource;
-  notes?: string;
-  reference?: string;
+  notes?: string | undefined;
+  reference?: string | undefined;
   isDemo: boolean;
   createdAt: string;
 }

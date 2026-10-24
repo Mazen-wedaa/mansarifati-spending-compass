@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 const COLORS: CategoryColor[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
-export function CategoryDialog({ open, onOpenChange, editing }: { open: boolean; onOpenChange: (o: boolean) => void; editing?: Category }) {
+export function CategoryDialog({ open, onOpenChange, editing }: { open: boolean; onOpenChange: (o: boolean) => void; editing?: Category | undefined }) {
   const { t, addCategory, updateCategory } = useApp();
   const [nameAr, setNameAr] = useState(editing?.nameAr ?? "");
   const [nameEn, setNameEn] = useState(editing?.nameEn ?? "");
