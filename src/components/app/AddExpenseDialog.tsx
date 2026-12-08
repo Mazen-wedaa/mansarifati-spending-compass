@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, CheckCircle2, Info } from "lucide-react";
 import { toast } from "sonner";
-import type { ExtractionResult } from "@/lib/finance/extraction";
+import { maskReference, type ExtractionResult } from "@/lib/finance/extraction";
 import { useApp } from "@/store/app-store";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -25,6 +25,12 @@ export function AddExpenseDialog() {
   const [tab, setTab] = useState<"manual" | "receipt">("manual");
   const [review, setReview] = useState<{ r: ExtractionResult; preview?: string | undefined } | null>(null);
   const editing = addDialog.editId ? transactions.find((x) => x.id === addDialog.editId) : undefined;
+
+  useEffect(() => {
+    return () => {
+      if (review?.preview) URL.revokeObjectURL(review.preview);
+    };
+  }, [review?.preview]);
 
   useEffect(() => {
     if (addDialog.open) {
@@ -80,9 +86,9 @@ export function AddExpenseDialog() {
               <Info className="mt-0.5 size-4 shrink-0" />
               <div className="space-y-1">
                 <p className="font-semibold">
-                  {review.r.method === "image_mock"
-                    ? t("قيم تجريبية — لم تُقرأ الصورة فعلياً", "Demo values — the image was not actually read")
-                    : t("استخراج تلقائي من النص", "Auto-extracted from text")}
+                  {review.r.method === "image_ocr"
+                    ? t("قراءة تلقائية للصورة — النتائج تقريبية", "Auto-read from image — results are approximate")
+                    : t("استخراج تلقائي من النص — راجع القيم", "Auto-extracted from text — check the values")}
                 </p>
                 {review.r.missing.length > 0 && (
                   <p>{t("حقول تحتاج مراجعتك مظلّلة باللون الأصفر.", "Fields needing your attention are highlighted.")}</p>
@@ -94,12 +100,15 @@ export function AddExpenseDialog() {
             )}
             <TransactionForm
               initial={fromExtraction(review.r)}
-              source={review.r.method === "image_mock" ? "receipt_image" : "transfer_text"}
-              highlight={[...review.r.missing.map((m) => (m === "recipient" ? "title" : m)), ...(review.r.method === "image_mock" ? ["amount", "date"] : [])]}
+              source={review.r.method === "image_ocr" ? "receipt_image" : "transfer_text"}
+              highlight={review.r.missing.map((m) => (m === "recipient" ? "title" : m))}
               submitLabel={t("تأكيد وحفظ", "Confirm & save")}
               onCancel={() => setReview(null)}
               onSubmit={(input) => {
-                addTransaction(input);
+                // never persist the full reference, image or raw OCR text
+                const { reference, ...rest } = input;
+                const masked = maskReference(reference);
+                addTransaction(masked ? { ...rest, reference: masked } : rest);
                 done(t("تم حفظ المصروف من الإيصال", "Expense saved from receipt"));
               }}
             />

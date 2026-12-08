@@ -22,6 +22,7 @@ export function ReceiptImport({
   const fileRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,11 +38,13 @@ export function ReceiptImport({
     }
     setError(null);
     setBusy(true);
+    setProgress(0);
     const preview = URL.createObjectURL(file);
     try {
-      const r = await extractFromImage(file);
+      const r = await extractFromImage(file, (p) => setProgress(p));
       onExtracted(r, preview);
     } catch {
+      URL.revokeObjectURL(preview);
       setError(t("تعذّرت قراءة الصورة. جرّب مرة أخرى.", "Couldn't read the image. Try again."));
     } finally {
       setBusy(false);
@@ -80,7 +83,11 @@ export function ReceiptImport({
         {busy ? (
           <>
             <Loader2 className="size-8 animate-spin text-primary" />
-            <p className="text-sm font-medium">{t("جاري قراءة الإيصال…", "Reading receipt…")}</p>
+            <p className="text-sm font-medium">{t("جاري قراءة الإيصال على جهازك…", "Reading receipt on your device…")}</p>
+            <div className="h-2 w-full max-w-60 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+              <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(progress * 100)}%` }} />
+            </div>
+            <p className="tabular text-xs text-muted-foreground">{Math.round(progress * 100)}%</p>
           </>
         ) : (
           <>
@@ -105,7 +112,7 @@ export function ReceiptImport({
             />
             <p className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-medium text-warning">
               <Sparkles className="size-3" />
-              {t("نسخة تجريبية: قراءة الصور غير مفعّلة بعد، ستراجع القيم يدوياً", "Demo: image reading isn't live yet — you'll review values manually")}
+              {t("تُقرأ الصورة على جهازك — النتائج تقريبية، راجعها قبل الحفظ", "Read on your device — results are approximate, review before saving")}
             </p>
           </>
         )}
