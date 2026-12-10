@@ -1,7 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useState,
+  type ReactNode,
+} from "react";
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS, generateDemoTransactions } from "@/lib/finance/seed";
 import { loadState, saveState } from "@/lib/finance/storage";
 import { formatAmount } from "@/lib/finance/format";
+import { createRecipientRule, normalizeRecipientName } from "@/lib/finance/categorization";
 import {
   FALLBACK_CATEGORY_ID,
   type Category,
@@ -10,6 +20,7 @@ import {
   type Settings,
   type Transaction,
   type TransactionInput,
+  type RecipientCategoryRule,
 } from "@/lib/finance/types";
 
 type Action =
@@ -20,15 +31,20 @@ type Action =
   | { type: "addCat"; cat: Category }
   | { type: "updateCat"; cat: Category }
   | { type: "deleteCat"; id: string }
+  | { type: "addRule"; rule: RecipientCategoryRule }
+  | { type: "updateRule"; rule: RecipientCategoryRule }
+  | { type: "deleteRule"; id: string }
+  | { type: "toggleRule"; id: string }
   | { type: "settings"; patch: Partial<Settings> }
   | { type: "resetDemo" }
   | { type: "clearAll" };
 
 const initialState = (): PersistedState => ({
-  version: 1,
+  version: 2,
   transactions: generateDemoTransactions(),
   categories: DEFAULT_CATEGORIES,
   settings: DEFAULT_SETTINGS,
+  recipientRules: [],
 });
 
 function reducer(s: PersistedState, a: Action): PersistedState {
@@ -38,7 +54,10 @@ function reducer(s: PersistedState, a: Action): PersistedState {
     case "addTx":
       return { ...s, transactions: [a.tx, ...s.transactions] };
     case "updateTx":
-      return { ...s, transactions: s.transactions.map((t) => (t.id === a.id ? { ...t, ...a.input } : t)) };
+      return {
+        ...s,
+        transactions: s.transactions.map((t) => (t.id === a.id ? { ...t, ...a.input } : t)),
+      };
     case "deleteTx":
       return { ...s, transactions: s.transactions.filter((t) => t.id !== a.id) };
     case "addCat":
@@ -49,7 +68,25 @@ function reducer(s: PersistedState, a: Action): PersistedState {
       return {
         ...s,
         categories: s.categories.filter((c) => c.id !== a.id),
-        transactions: s.transactions.map((t) => (t.categoryId === a.id ? { ...t, categoryId: FALLBACK_CATEGORY_ID } : t)),
+        transactions: s.transactions.map((t) =>
+          t.categoryId === a.id ? { ...t, categoryId: FALLBACK_CATEGORY_ID } : t,
+        ),
+      };
+    case "addRule":
+      return { ...s, recipientRules: [...s.recipientRules, a.rule] };
+    case "updateRule":
+      return {
+        ...s,
+        recipientRules: s.recipientRules.map((r) => (r.id === a.rule.id ? a.rule : r)),
+      };
+    case "deleteRule":
+      return { ...s, recipientRules: s.recipientRules.filter((r) => r.id !== a.id) };
+    case "toggleRule":
+      return {
+        ...s,
+        recipientRules: s.recipientRules.map((r) =>
+          r.id === a.id ? { ...r, isActive: !r.isActive, updatedAt: new Date().toISOString() } : r,
+        ),
       };
     case "settings":
       return { ...s, settings: { ...s.settings, ...a.patch } };
@@ -68,6 +105,7 @@ interface AppContextValue {
   transactions: Transaction[];
   categories: Category[];
   settings: Settings;
+  recipientRules: RecipientCategoryRule[];
   lang: Language;
   t: (ar: string, en: string) => string;
   money: (n: number) => string;
@@ -79,6 +117,13 @@ interface AppContextValue {
   addCategory: (c: Omit<Category, "id" | "builtIn">) => void;
   updateCategory: (c: Category) => void;
   deleteCategory: (id: string) => void;
+  addRecipientRule: (
+    displayRecipientName: string,
+    categoryId: string,
+  ) => RecipientCategoryRule | undefined;
+  updateRecipientRule: (rule: RecipientCategoryRule) => void;
+  deleteRecipientRule: (id: string) => void;
+  toggleRecipientRule: (id: string) => void;
   updateSettings: (p: Partial<Settings>) => void;
   resetDemo: () => void;
   clearAll: () => void;
@@ -92,13 +137,19 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now() + Math.random()));
+const uid = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : String(Date.now() + Math.random());
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
   const [ready, setReady] = useState(false);
   const [persistError, setPersistError] = useState(false);
-  const [addDialog, setAddDialog] = useState<AppContextValue["addDialog"]>({ open: false, mode: "manual" });
+  const [addDialog, setAddDialog] = useState<AppContextValue["addDialog"]>({
+    open: false,
+    mode: "manual",
+  });
   const [detailId, setDetailId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -130,28 +181,68 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const lang = settings.language;
   const t = useCallback((a: string, e: string) => (lang === "ar" ? a : e), [lang]);
-  const money = useCallback((n: number) => formatAmount(n, lang, settings.hideAmounts), [lang, settings.hideAmounts]);
+  const money = useCallback(
+    (n: number) => formatAmount(n, lang, settings.hideAmounts),
+    [lang, settings.hideAmounts],
+  );
 
   const value = useMemo<AppContextValue>(() => {
-    const fallback = state.categories.find((c) => c.id === FALLBACK_CATEGORY_ID) ?? DEFAULT_CATEGORIES[8];
+    const fallback =
+      state.categories.find((c) => c.id === FALLBACK_CATEGORY_ID) ?? DEFAULT_CATEGORIES[8];
     return {
       ready,
       persistError,
-      transactions: [...state.transactions].sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date))),
+      transactions: [...state.transactions].sort((a, b) =>
+        a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date),
+      ),
       categories: state.categories,
       settings,
+      recipientRules: state.recipientRules,
       lang,
       t,
       money,
       categoryById: (id) => state.categories.find((c) => c.id === id) ?? fallback!,
       categoryName: (c) => (lang === "ar" ? c.nameAr : c.nameEn || c.nameAr),
       addTransaction: (input) =>
-        dispatch({ type: "addTx", tx: { ...input, id: uid(), isDemo: false, createdAt: new Date().toISOString() } }),
+        dispatch({
+          type: "addTx",
+          tx: { ...input, id: uid(), isDemo: false, createdAt: new Date().toISOString() },
+        }),
       updateTransaction: (id, input) => dispatch({ type: "updateTx", id, input }),
       deleteTransaction: (id) => dispatch({ type: "deleteTx", id }),
       addCategory: (c) => dispatch({ type: "addCat", cat: { ...c, id: uid(), builtIn: false } }),
       updateCategory: (cat) => dispatch({ type: "updateCat", cat }),
       deleteCategory: (id) => dispatch({ type: "deleteCat", id }),
+      addRecipientRule: (displayRecipientName, categoryId) => {
+        const normalized = normalizeRecipientName(displayRecipientName);
+        if (!normalized || !categoryId) return undefined;
+        const existing = state.recipientRules.find((r) => r.normalizedRecipientName === normalized);
+        if (existing) {
+          const rule = {
+            ...existing,
+            displayRecipientName: displayRecipientName.trim(),
+            categoryId,
+            isActive: true,
+            updatedAt: new Date().toISOString(),
+          };
+          dispatch({ type: "updateRule", rule });
+          return rule;
+        }
+        const rule = createRecipientRule(displayRecipientName, categoryId);
+        dispatch({ type: "addRule", rule });
+        return rule;
+      },
+      updateRecipientRule: (rule) =>
+        dispatch({
+          type: "updateRule",
+          rule: {
+            ...rule,
+            normalizedRecipientName: normalizeRecipientName(rule.displayRecipientName),
+            updatedAt: new Date().toISOString(),
+          },
+        }),
+      deleteRecipientRule: (id) => dispatch({ type: "deleteRule", id }),
+      toggleRecipientRule: (id) => dispatch({ type: "toggleRule", id }),
       updateSettings: (patch) => dispatch({ type: "settings", patch }),
       resetDemo: () => dispatch({ type: "resetDemo" }),
       clearAll: () => dispatch({ type: "clearAll" }),

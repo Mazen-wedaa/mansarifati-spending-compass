@@ -13,6 +13,9 @@ export interface ExtractionResult {
   date?: string | undefined; // YYYY-MM-DD
   time?: string | undefined; // HH:mm
   reference?: string | undefined;
+  comment?: string | undefined;
+  fieldConfidence?:
+    Partial<Record<"amount" | "recipient" | "comment" | "date", number>> | undefined;
   method: "text_heuristic" | "image_ocr";
   /** Fields that could not be detected and need manual input. */
   missing: Array<"amount" | "recipient" | "date" | "reference">;
@@ -57,7 +60,9 @@ function stripLabel(line: string): { label?: string; value: string } {
   for (const lab of LABELS) {
     const i = l.indexOf(lab);
     if (i >= 0) {
-      const value = (l.slice(0, i) + " " + l.slice(i + lab.length)).replace(/^[\s:：\-]+|[\s:：\-]+$/g, "").trim();
+      const value = (l.slice(0, i) + " " + l.slice(i + lab.length))
+        .replace(/^[\s:：\-]+|[\s:：\-]+$/g, "")
+        .trim();
       return { label: lab, value };
     }
   }
@@ -67,16 +72,31 @@ function stripLabel(line: string): { label?: string; value: string } {
 const AMOUNT_RE = /(\d{1,3}(?:,\d{3})+|\d+)\.\d{2}/g;
 const ACCOUNT_RE = /\b\d{4}\s\d{4}\s\d{4}\s\d{4}\b/;
 const MONTHS: Record<string, string> = {
-  jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
-  jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
+  jan: "01",
+  feb: "02",
+  mar: "03",
+  apr: "04",
+  may: "05",
+  jun: "06",
+  jul: "07",
+  aug: "08",
+  sep: "09",
+  oct: "10",
+  nov: "11",
+  dec: "12",
 };
 
 function isNA(s: string) {
   return /^n\s*\/?\s*a$/i.test(s.trim());
 }
 
-export function extractFromLines(rawLines: string[], method: ExtractionResult["method"] = "text_heuristic"): ExtractionResult {
-  const parsed = rawLines.map((l) => stripLabel(normalizeDigits(l))).filter((p) => p.value || p.label);
+export function extractFromLines(
+  rawLines: string[],
+  method: ExtractionResult["method"] = "text_heuristic",
+): ExtractionResult {
+  const parsed = rawLines
+    .map((l) => stripLabel(normalizeDigits(l)))
+    .filter((p) => p.value || p.label);
   const values = parsed.map((p) => p.value);
   const all = values.join("\n");
 
@@ -122,7 +142,8 @@ export function extractFromLines(rawLines: string[], method: ExtractionResult["m
   if (nameLine >= 0) start = nameLine;
   else {
     const toIdx = parsed.findIndex((p) => p.label && TO_LABEL.test(p.label));
-    const accIdx = toIdx >= 0 ? toIdx : values.reduce((acc, v, i) => (ACCOUNT_RE.test(v) ? i : acc), -1);
+    const accIdx =
+      toIdx >= 0 ? toIdx : values.reduce((acc, v, i) => (ACCOUNT_RE.test(v) ? i : acc), -1);
     if (accIdx >= 0) start = accIdx + 1;
   }
   if (start >= 0) {
@@ -141,7 +162,24 @@ export function extractFromLines(rawLines: string[], method: ExtractionResult["m
     recipient = parts.join(" ").replace(/\s+/g, " ").trim() || undefined;
   }
 
-  const result: ExtractionResult = { amount, recipient, date, time, reference, method, missing: [] };
+  const comment = parsed.find((p) => p.label === "التعليق")?.value.trim() || undefined;
+  const fieldConfidence = {
+    ...(amount !== undefined ? { amount: 0.95 } : {}),
+    ...(recipient !== undefined ? { recipient: 0.78 } : {}),
+    ...(comment !== undefined ? { comment: 0.82 } : {}),
+    ...(date !== undefined ? { date: 0.92 } : {}),
+  };
+  const result: ExtractionResult = {
+    amount,
+    recipient,
+    date,
+    time,
+    reference,
+    comment,
+    fieldConfidence,
+    method,
+    missing: [],
+  };
   (["amount", "recipient", "date", "reference"] as const).forEach((k) => {
     if (result[k] === undefined) result.missing.push(k);
   });
@@ -164,24 +202,44 @@ export function parseTransferText(input: string): ExtractionResult {
     const m = text.match(/(?:إلى|الى|للمستفيد|المستفيد|to)\s*[:\-]?\s*([^\n\d:،,.]{2,40})/i);
     r.recipient = m?.[1]?.trim().replace(/\s+/g, " ") || undefined;
   }
+  if (r.comment === undefined) {
+    const m = text.match(
+      /(?:التعليق|تعليق|comment|description|ملاحظات?)\s*[:：\-]?\s*([^\n]{2,100})/i,
+    );
+    r.comment = m?.[1]?.trim().replace(/\s+/g, " ") || undefined;
+  }
   if (r.date === undefined) {
     const iso = text.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
     const dmy = text.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
     let d: string | undefined;
     if (iso) d = `${iso[1]}-${iso[2]!.padStart(2, "0")}-${iso[3]!.padStart(2, "0")}`;
-    else if (dmy) d = `${dmy[3]!.length === 2 ? `20${dmy[3]}` : dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}`;
+    else if (dmy)
+      d = `${dmy[3]!.length === 2 ? `20${dmy[3]}` : dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}`;
     if (d && !Number.isNaN(Date.parse(d))) r.date = d;
   }
   if (r.reference === undefined) {
-    const m = text.match(/(?:رقم المرجع|المرجع|رقم المعاملة|ref(?:erence)?|transaction id|trx)\s*(?:no\.?)?\s*[:#\-]?\s*([A-Z0-9\-]{4,})/i);
+    const m = text.match(
+      /(?:رقم المرجع|المرجع|رقم المعاملة|ref(?:erence)?|transaction id|trx)\s*(?:no\.?)?\s*[:#\-]?\s*([A-Z0-9\-]{4,})/i,
+    );
     r.reference = m?.[1];
   }
-  r.missing = (["amount", "recipient", "date", "reference"] as const).filter((k) => r[k] === undefined);
+  r.missing = (["amount", "recipient", "date", "reference"] as const).filter(
+    (k) => r[k] === undefined,
+  );
+  r.fieldConfidence = {
+    ...(r.amount !== undefined ? { amount: r.fieldConfidence?.amount ?? 0.72 } : {}),
+    ...(r.recipient !== undefined ? { recipient: r.fieldConfidence?.recipient ?? 0.65 } : {}),
+    ...(r.comment !== undefined ? { comment: r.fieldConfidence?.comment ?? 0.7 } : {}),
+    ...(r.date !== undefined ? { date: r.fieldConfidence?.date ?? 0.7 } : {}),
+  };
   return r;
 }
 
 /** Real on-device OCR. Browser only; tesseract is loaded lazily. */
-export async function extractFromImage(file: File, onProgress?: (p: number) => void): Promise<ExtractionResult> {
+export async function extractFromImage(
+  file: File,
+  onProgress?: (p: number) => void,
+): Promise<ExtractionResult> {
   const { ocrReceiptLines } = await import("./ocr");
   const lines = await ocrReceiptLines(file, onProgress);
   return extractFromLines(lines, "image_ocr");

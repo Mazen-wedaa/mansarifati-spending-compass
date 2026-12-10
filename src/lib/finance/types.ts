@@ -4,6 +4,7 @@ export type ThemePref = "light" | "dark" | "system";
 export type PaymentMethod = "bankak" | "cash" | "ocash" | "card" | "other";
 /** Where a transaction came from. Extraction sources are marked so the UI can label them. */
 export type TxSource = "manual" | "receipt_image" | "transfer_text";
+export type CategorySource = "comment" | "recipient_rule" | "suggestion" | "manual";
 
 export type CategoryIconName =
   | "ShoppingBasket"
@@ -45,8 +46,23 @@ export interface Transaction {
   source: TxSource;
   notes?: string | undefined;
   reference?: string | undefined;
+  categorySource?: CategorySource | undefined;
+  appliedRuleId?: string | undefined;
+  ocrConfidence?: number | undefined;
+  fieldConfidence?:
+    Partial<Record<"amount" | "recipient" | "comment" | "date", number>> | undefined;
   isDemo: boolean;
   createdAt: string;
+}
+
+export interface RecipientCategoryRule {
+  id: string;
+  normalizedRecipientName: string;
+  displayRecipientName: string;
+  categoryId: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type TransactionInput = Omit<Transaction, "id" | "createdAt" | "isDemo">;
@@ -60,10 +76,11 @@ export interface Settings {
 }
 
 export interface PersistedState {
-  version: 1;
+  version: 2;
   transactions: Transaction[];
   categories: Category[];
   settings: Settings;
+  recipientRules: RecipientCategoryRule[];
 }
 
 export const FALLBACK_CATEGORY_ID = "other";
