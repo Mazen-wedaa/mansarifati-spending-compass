@@ -59,7 +59,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
-  if (!import.meta.env.SSR) return null;
+  if (!import.meta.env.SSR) return <>{children}</>;
   return (
     <html lang="ar" dir="rtl">
       <head>
