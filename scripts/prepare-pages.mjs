@@ -24,6 +24,7 @@ const urls = files.map((file) => `${base}${file}`);
 const cacheName = `mansarifati-pwa-${Date.now()}`;
 const sw = `const CACHE_NAME = ${JSON.stringify(cacheName)};
 const BASE_PATH = ${JSON.stringify(base)};
+const SHARED_RECEIPT_URL = new URL(BASE_PATH + "__shared-receipt", self.location.origin).toString();
 const PRECACHE_URLS = ${JSON.stringify(urls, null, 2)};
 
 self.addEventListener("install", (event) => {
@@ -42,10 +43,37 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "clear-shared-receipt") {
+    event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.delete(SHARED_RECEIPT_URL)));
+  }
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return;
+
+  if (request.method === "POST") {
+    event.respondWith((async () => {
+      try {
+        const form = await request.formData();
+        const file = form.get("receipt");
+        if (file instanceof Blob && file.type.startsWith("image/")) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(SHARED_RECEIPT_URL, new Response(file, {
+            headers: { "Content-Type": file.type },
+          }));
+        }
+      } catch {
+        // Redirect to the app even if the shared payload cannot be read.
+      }
+      return Response.redirect(new URL(BASE_PATH + "?shared=receipt", request.url), 303);
+    })());
+    return;
+  }
+
+  if (request.method !== "GET") return;
 
   if (request.mode === "navigate") {
     event.respondWith(

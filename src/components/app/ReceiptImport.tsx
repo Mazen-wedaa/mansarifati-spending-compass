@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { AlertTriangle, FileText, ImageUp, Loader2, ScanLine, Sparkles } from "lucide-react";
 import { extractFromImage, parseTransferText, type ExtractionResult } from "@/lib/finance/extraction";
 import { useApp } from "@/store/app-store";
@@ -15,8 +15,10 @@ const SAMPLE = `بنك الخرطوم - بنكك
 
 export function ReceiptImport({
   onExtracted,
+  initialFile,
 }: {
   onExtracted: (r: ExtractionResult, preview?: string) => void;
+  initialFile?: File | undefined;
 }) {
   const { t } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -50,6 +52,12 @@ export function ReceiptImport({
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (initialFile) void handleFile(initialFile);
+    // A new File object represents a new share event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();

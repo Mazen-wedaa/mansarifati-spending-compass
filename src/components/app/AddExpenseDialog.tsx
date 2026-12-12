@@ -40,8 +40,10 @@ export function AddExpenseDialog() {
     addTransaction,
     updateTransaction,
     addRecipientRule,
+    openAdd,
   } = useApp();
   const [tab, setTab] = useState<"manual" | "receipt">("manual");
+  const [sharedFile, setSharedFile] = useState<File>();
   const [review, setReview] = useState<{
     r: ExtractionResult;
     preview?: string | undefined;
@@ -77,6 +79,23 @@ export function AddExpenseDialog() {
       setReview(null);
     }
   }, [addDialog.open, addDialog.mode]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("shared") !== "receipt") return;
+
+    window.history.replaceState({}, "", window.location.pathname);
+    openAdd("receipt");
+    fetch(`${import.meta.env.BASE_URL}__shared-receipt`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.blob() : undefined))
+      .then((blob) => {
+        if (!blob) return;
+        setSharedFile(new File([blob], "bankak-receipt.jpg", { type: blob.type || "image/jpeg" }));
+        navigator.serviceWorker.controller?.postMessage({ type: "clear-shared-receipt" });
+      })
+      .catch(() => undefined);
+  }, [openAdd]);
 
   const done = (msg: string) => {
     toast.success(msg);
@@ -248,7 +267,10 @@ export function AddExpenseDialog() {
               />
             </TabsContent>
             <TabsContent value="receipt" className="pt-3">
-              <ReceiptImport onExtracted={(r, preview) => setReview({ r, preview })} />
+              <ReceiptImport
+                initialFile={sharedFile}
+                onExtracted={(r, preview) => setReview({ r, preview })}
+              />
             </TabsContent>
           </Tabs>
         )}
