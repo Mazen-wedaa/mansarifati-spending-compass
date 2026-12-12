@@ -50,16 +50,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
-  // TanStack Start uses the document shell during SSR. In the static SPA build,
-  // RouterProvider already mounts the route tree into index.html, so RootShell
-  // returns no document wrapper there and avoids duplicating the application UI.
-  shellComponent: RootShell,
+  // The document shell is needed by SSR only. The static SPA mounts the route
+  // tree directly into index.html; keeping a shell there renders the UI twice.
+  ...(import.meta.env.SSR ? { shellComponent: RootShell } : {}),
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
 });
 
 function RootShell({ children }: { children: ReactNode }) {
-  if (!import.meta.env.SSR) return <>{children}</>;
   return (
     <html lang="ar" dir="rtl">
       <head>
