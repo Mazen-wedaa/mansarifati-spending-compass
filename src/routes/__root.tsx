@@ -3,10 +3,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
-  HeadContent,
-  Scripts,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { AppProvider } from "@/store/app-store";
 import { AppShell } from "@/components/app/AppShell";
@@ -50,26 +47,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
-  // The document shell is needed by SSR only. The static SPA mounts the route
-  // tree directly into index.html; keeping a shell there renders the UI twice.
-  ...(import.meta.env.SSR ? { shellComponent: RootShell } : {}),
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
 });
-
-function RootShell({ children }: { children: ReactNode }) {
-  return (
-    <html lang="ar" dir="rtl">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  );
-}
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
